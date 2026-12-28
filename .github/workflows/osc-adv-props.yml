@@ -1,0 +1,25 @@
+name: OSC property tests
+on:
+  workflow_dispatch:
+    inputs:
+      target_ref: {required: true, type: string}
+      seeds: {required: false, type: string, default: ''}
+permissions: {contents: read}
+jobs:
+  props:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy: {fail-fast: false, matrix: {crate: [graphc, replay, ffi]}}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: {persist-credentials: false, ref: '${{ inputs.target_ref }}'}
+      - run: 'printf "checked-out SHA: %s\n" "$(git rev-parse HEAD)"'
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with: {components: clippy}
+      - env: {SEEDS: '${{ inputs.seeds }}'}
+        run: |
+          [ -z "$SEEDS" ] || export GEKKZERO_SEEDS="$SEEDS"
+          time cargo test --locked -p gekkzero-${{ matrix.crate }} --test properties -- --nocapture > out.txt 2>&1 || { tail -60 out.txt; exit 1; }
+          grep -v "^seed " out.txt | tail -20
+      - if: always() && inputs.seeds == ''
+        run: cargo clippy --locked -p gekkzero-${{ matrix.crate }} --all-targets -- -D warnings
